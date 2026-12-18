@@ -1,0 +1,118 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "HydrogenOEX"
+include ':app'
+plugins {
+    id 'com.android.application' version '8.2.2'
+}
+
+android {
+    namespace 'com.lightningblade.hydrogen'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.lightningblade.hydrogen"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+
+    buildTypes {
+        debug {
+            debuggable false
+        }
+    }
+}
+
+dependencies {
+    implementation 'com.kalab.chess:chessenginesupport:1.0.4'
+}
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://android.com">
+    <application
+        android:label="Hydrogen Chess Engine"
+        android:hasCode="true">
+        <activity
+            android:name="com.kalab.chess.enginesupport.MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="intent.chess.provider.ENGINE" />
+            </intent-filter>
+            <meta-data
+                android:name="chess.provider.engine.authority"
+                android:value="com.lightningblade.hydrogen.EngineProvider" />
+        </activity>
+
+        <provider
+            android:name="com.kalab.chess.enginesupport.ChessEngineProvider"
+            android:authorities="com.lightningblade.hydrogen.EngineProvider"
+            android:exported="true" />
+    </application>
+</manifest>
+<?xml version="1.0" encoding="utf-8"?>
+<enginelist>
+    <engine
+        name="Hydrogen"
+        filename="libhydrogen.so"
+        protocol="uci"
+        target="arm64-v8a" />
+</enginelist>
+name: Build Hydrogen C++20 Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Compile C++20 Engine for Android
+        run: |
+          TOOLCHAIN=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          CPP_FILES=$(find . -maxdepth 3 -name "*.cpp" ! -path "./android/*")
+          $TOOLCHAIN/aarch64-linux-android24-clang++ -O3 -std=c++20 -static-libstdc++ -flto -pthread -I. -Isrc -Iinclude $CPP_FILES -o android/app/src/main/jniLibs/arm64-v8a/libhydrogen.so
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.5'
+
+      - name: Assemble Installable APK
+        working-directory: ./android
+        run: gradle assembleDebug
+
+      - name: Upload Hydrogen APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hydrogen-Chess-Engine-arm64
+          path: android/app/build/outputs/apk/debug/app-debug.apk
